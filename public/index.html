@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f4ef">
+  <title>Photo Flow · 本地相册</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-zone">
+      <button id="sidebarToggle" class="icon-btn mobile-menu-btn" type="button" aria-label="打开导航">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-menu"></use></svg>
+      </button>
+      <a class="brand" href="/" aria-label="Photo Flow 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#F3926A"/>
+                <stop offset="0.55" stop-color="#E45E3D"/>
+                <stop offset="1" stop-color="#C94327"/>
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="19" fill="url(#brandGrad)"/>
+            <path d="M14 25.5c6.4-5.6 12 5.6 18.4 0s10.4-3.2 17.6-1" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="3.6" stroke-linecap="round"/>
+            <rect x="15" y="30" width="34" height="21" rx="6.5" fill="#fff" fill-opacity=".96"/>
+            <circle cx="25" cy="39" r="3.6" fill="#E45E3D"/>
+            <path d="M30 46.5 37.4 39l7.6 6.8" fill="none" stroke="#E45E3D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">Photo <em>Flow</em></span>
+      </a>
+    </div>
+
+    <div class="search-zone">
+      <form id="searchForm" class="search-box" role="search" autocomplete="off">
+        <svg class="icon search-icon" aria-hidden="true"><use href="/assets/icons.svg#i-search"></use></svg>
+        <input id="searchInput" type="search" autocomplete="off" spellcheck="false"
+               placeholder="搜索图片中的文字、文件名或标签…" aria-label="搜索图片中的文字、文件名或标签">
+        <span class="search-scope" title="自动识别图片中的中英文文字，并连同文件名、标签一起搜索">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-scan-text"></use></svg>
+          图内文字
+        </span>
+        <button id="searchClear" class="search-clear" type="button" hidden aria-label="清空搜索">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>
+        </button>
+        <kbd class="search-kbd" id="searchKbd">Ctrl K</kbd>
+      </form>
+    </div>
+
+    <div class="top-actions">
+      <div id="ocrPill" class="ocr-pill" hidden>
+        <span class="ocr-icon" id="ocrIcon"></span>
+        <span class="ocr-label" id="ocrLabel">文字识别</span>
+        <span class="ocr-progress"><span id="ocrProgressBar"></span></span>
+      </div>
+      <button id="refreshBtn" class="icon-btn" type="button" title="重新扫描全部文件夹" aria-label="重新扫描全部文件夹">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"></use></svg>
+      </button>
+      <button id="addFolderBtn" class="btn btn-primary top-add" type="button">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-folder-plus"></use></svg>
+        <span class="top-add-label">添加文件夹</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="topProgress" class="top-progress" hidden aria-hidden="true"><span id="topProgressBar"></span></div>
+
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="图库导航">
+      <div class="sidebar-scroll">
+        <nav class="side-section" aria-label="图库">
+          <div class="side-heading"><span>图库</span><span id="libraryCount" class="side-heading-note"></span></div>
+          <button id="navAll" class="nav-row" type="button" data-nav="all">
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-image"></use></svg></span>
+            <span class="nav-label">全部图片</span>
+            <span class="nav-count" id="navAllCount">0</span>
+          </button>
+        </nav>
+
+        <section class="side-section">
+          <div class="side-heading">
+            <span>文件夹</span>
+            <button id="sideAddFolder" class="mini-icon-btn" type="button" title="添加文件夹" aria-label="添加文件夹">
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>
+            </button>
+          </div>
+          <div id="folderTree" class="folder-tree"></div>
+        </section>
+
+        <section class="side-section">
+          <div class="side-heading">
+            <span>标签</span>
+            <button id="sideAddTag" class="mini-icon-btn" type="button" title="新建标签" aria-label="新建标签">
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>
+            </button>
+          </div>
+          <div id="tagList" class="tag-list"></div>
+        </section>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="footer-status">
+          <span class="status-dot" id="footerDot"></span>
+          <span id="footerStatusText">正在准备图库…</span>
+        </div>
+        <div class="footer-sub">本地索引 · 照片不会上传到云端</div>
+      </div>
+    </aside>
+    <div id="sidebarScrim" class="sidebar-scrim" hidden></div>
+
+    <main id="main" class="main">
+      <div class="content-head">
+        <div class="head-left">
+          <nav id="breadcrumb" class="breadcrumb" aria-label="当前位置"></nav>
+          <h1 id="viewTitle">全部图片</h1>
+          <p id="viewSubtitle" class="view-subtitle"></p>
+        </div>
+        <div class="head-actions">
+          <label class="sort-wrap" title="排序方式">
+            <svg class="icon sort-icon" aria-hidden="true"><use href="/assets/icons.svg#i-sort"></use></svg>
+            <select id="sortSelect" aria-label="排序方式">
+              <option value="newest">拍摄时间 · 新 → 旧</option>
+              <option value="oldest">拍摄时间 · 旧 → 新</option>
+              <option value="name">文件名 · A → Z</option>
+              <option value="name_desc">文件名 · Z → A</option>
+              <option value="added">最近添加</option>
+            </select>
+            <svg class="icon sort-caret" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-down"></use></svg>
+          </label>
+          <button id="selectAllBtn" class="btn btn-ghost" type="button">
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-check"></use></svg>
+            <span id="selectAllLabel">全选</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="filterBar" class="filter-bar" hidden></div>
+      <div id="gallery" class="gallery" aria-live="polite"></div>
+      <div id="emptyState" class="empty-state" hidden></div>
+    </main>
+
+    <aside class="timeline" id="timeline" aria-label="时间线">
+      <div class="timeline-title">时间线</div>
+      <div id="timelineList" class="timeline-list"></div>
+    </aside>
+  </div>
+
+  <div id="selectionBar" class="selection-wrap" hidden>
+    <div class="selection-bar" role="toolbar" aria-label="批量操作">
+      <span class="sel-count"><strong id="selCount">0</strong> 张已选</span>
+      <span class="sel-divider"></span>
+      <button class="sel-btn" type="button" data-batch="tag">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-tag-plus"></use></svg><span>标签</span>
+      </button>
+      <button class="sel-btn" type="button" data-batch="copy">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-copy"></use></svg><span>复制</span>
+      </button>
+      <button class="sel-btn" type="button" data-batch="move">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-move"></use></svg><span>移动</span>
+      </button>
+      <button class="sel-btn danger" type="button" data-batch="delete">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg><span>删除</span>
+      </button>
+      <span class="sel-divider"></span>
+      <button class="sel-btn icon-only" type="button" data-batch="clear" title="取消选择" aria-label="取消选择">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
