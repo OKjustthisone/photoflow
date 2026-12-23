@@ -42,6 +42,7 @@ const els = {
   panelTabs: document.querySelector('#vPanel .v-tabs'),
   ocrSection: $('vOcrSection'),
   infoSection: $('vInfoSection'),
+  quickTags: $('vQuickTags'),
   toastRoot: $('vToastRoot'),
 };
 
@@ -72,6 +73,10 @@ const state = {
   animateTimer: null,
   touched: false,
   booted: false,
+  quickCreating: false,
+  quickDraft: '',
+  quickSubmitting: false,
+  quickBusy: new Set(),
 };
 
 /* ------------------------------------------------------------------ */
@@ -208,6 +213,9 @@ function showFatal(title, text, actions = []) {
   els.panel.hidden = true;
   els.ocrToggle.disabled = true;
   els.infoToggle.disabled = true;
+  els.quickTags.hidden = true;
+  els.quickTags.innerHTML = '';
+  clearQuickTagState();
   updatePanelUi();
   els.title.textContent = 'Photo Flow';
   els.title.title = '';
@@ -244,6 +252,9 @@ async function boot() {
   els.panel.hidden = true;
   els.ocrToggle.disabled = false;
   els.infoToggle.disabled = false;
+  els.quickTags.hidden = true;
+  els.quickTags.innerHTML = '';
+  clearQuickTagState();
   updatePanelUi();
   els.title.textContent = 'Photo Flow';
   els.counter.textContent = '';
@@ -340,6 +351,7 @@ function activateIndex(index, { initial = false } = {}) {
   if (index < 0 || index >= state.items.length) return;
   if (!initial && index === state.index) return;
   state.index = index;
+  clearQuickTagState();
   updateHeaderForCurrent();
   updateNav();
   renderFilmstrip();
@@ -740,6 +752,7 @@ function togglePanel(tab) {
 function renderPanel() {
   renderOcrSection();
   renderInfoSection();
+  renderQuickTags();
   updatePanelUi();
 }
 
@@ -940,6 +953,185 @@ function renderInfoSection() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Quick tags (pinned footer of the inspector panel)                    */
+/* ------------------------------------------------------------------ */
+
+function clearQuickTagState() {
+  state.quickCreating = false;
+  state.quickDraft = '';
+  state.quickSubmitting = false;
+  state.quickBusy.clear();
+}
+
+function renderQuickTags() {
+  if (!els.quickTags) return;
+  const item = currentItem();
+  if (!item) {
+    els.quickTags.hidden = true;
+    els.quickTags.innerHTML = '';
+    return;
+  }
+
+  // Keep the caret while the list re-renders around an open create box (e.g. a chip toggled meanwhile).
+  const active = document.activeElement;
+  const hadInputFocus = active instanceof HTMLInputElement
+    && active.matches('[data-quick-tag-input]')
+    && els.quickTags.contains(active);
+  const selStart = hadInputFocus ? active.selectionStart : null;
+  const selEnd = hadInputFocus ? active.selectionEnd : null;
+  const prevList = els.quickTags.querySelector('.v-quick-list');
+  const prevListScroll = prevList ? prevList.scrollTop : 0;
+
+  const tags = Array.isArray(state.allTags) ? state.allTags : [];
+  const applied = new Set((item.tags || []).map((tag) => tag.id));
+  let appliedCount = 0;
+  for (const tag of tags) {
+    if (applied.has(tag.id)) appliedCount += 1;
+  }
+
+  const chips = tags.map((tag) => {
+    const on = applied.has(tag.id);
+    const busy = state.quickBusy.has(tag.id);
+    const label = `${on ? '移除' : '添加'}标签「${tag.name}」`;
+    return `<button class="v-qtag${on ? ' on' : ''}${busy ? ' busy' : ''}" type="button" data-quick-tag="${tag.id}" aria-pressed="${on}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"${busy ? ' disabled' : ''} style="--tc:${escapeHtml(tag.color || TAG_COLORS[0])}"><span class="dot"></span><span class="name">${escapeHtml(tag.name)}</span>${icon(on ? 'check' : 'plus')}</button>`;
+  }).join('');
+
+  const listHtml = tags.length
+    ? `<div class="v-quick-list" role="group" aria-label="全部标签，点击即可添加或移除">${chips}</div>`
+    : `<div class="v-quick-empty">${icon('tag-plus')}<span>还没有标签，点击「新建」创建并立即添加到这张照片。</span></div>`;
+
+  const busyCreate = state.quickSubmitting;
+  const createRow = state.quickCreating
+    ? `<div class="v-quick-create">
+        <input class="v-input" type="text" data-quick-tag-input maxlength="24" placeholder="输入标签名称，回车添加…" value="${escapeHtml(state.quickDraft)}" autocomplete="off" spellcheck="false" aria-label="新标签名称"${busyCreate ? ' disabled' : ''}>
+        <button class="v-btn small primary" type="button" data-quick-action="create"${busyCreate ? ' disabled' : ''}>${busyCreate ? '<span class="v-spinner small"></span>添加中' : `${icon('plus')}添加`}</button>
+      </div>`
+    : '';
+
+  els.quickTags.hidden = false;
+  els.quickTags.innerHTML = `
+    <div class="v-quick-head">
+      <div class="v-quick-title">
+        ${icon('tag')}
+        <span>快速标签</span>
+        ${tags.length ? `<span class="v-quick-count" title="已添加 ${appliedCount} 个，共 ${tags.length} 个标签">已加 ${appliedCount}/${tags.length}</span>` : ''}
+      </div>
+      <button class="v-quick-new${state.quickCreating ? ' active' : ''}" type="button" data-quick-action="toggle-create" aria-expanded="${state.quickCreating}" title="${state.quickCreating ? '收起新建标签' : '新建标签并立即添加'}"${busyCreate ? ' disabled' : ''}>${icon('plus')}<span>新建</span></button>
+    </div>
+    ${createRow}
+    ${listHtml}`;
+
+  // Re-rendering replaces the chips; keep the list where the user had scrolled it.
+  const nextList = els.quickTags.querySelector('.v-quick-list');
+  if (nextList && prevListScroll > 0) nextList.scrollTop = prevListScroll;
+
+  if (hadInputFocus && state.quickCreating) {
+    const input = els.quickTags.querySelector('[data-quick-tag-input]');
+    if (input) {
+      input.focus({ preventScroll: true });
+      if (selStart != null && selEnd != null) {
+        try {
+          input.setSelectionRange(selStart, selEnd);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+}
+
+function toggleQuickCreate() {
+  if (!currentItem() || state.quickSubmitting) return;
+  state.quickCreating = !state.quickCreating;
+  if (!state.quickCreating) state.quickDraft = '';
+  renderQuickTags();
+  if (state.quickCreating) els.quickTags.querySelector('[data-quick-tag-input]')?.focus();
+}
+
+function cancelQuickCreate() {
+  state.quickCreating = false;
+  state.quickDraft = '';
+  renderQuickTags();
+  els.quickTags.querySelector('[data-quick-action="toggle-create"]')?.focus();
+}
+
+function toggleQuickTag(tagId) {
+  const item = currentItem();
+  const tag = state.allTags.find((t) => t.id === tagId);
+  if (!item || !tag || state.quickBusy.has(tagId)) return;
+  const attached = (item.tags || []).some((t) => t.id === tagId);
+  if (attached) {
+    mutateImageTags({ removeTagIds: [tagId] }, `已移除标签「${tag.name}」`, { busyTagId: tagId });
+  } else {
+    mutateImageTags({ addTagIds: [tagId] }, `已添加标签「${tag.name}」`, { busyTagId: tagId });
+  }
+}
+
+async function submitQuickTag() {
+  if (state.quickSubmitting) return;
+  const item = currentItem();
+  if (!item) return;
+  const targetId = item.id;
+  const input = els.quickTags.querySelector('[data-quick-tag-input]');
+  const name = (input ? input.value : state.quickDraft).replace(/\s+/g, ' ').trim();
+  if (!name) {
+    vToast('请输入标签名称', 'info');
+    input?.focus();
+    return;
+  }
+  if (name.length > 24) {
+    vToast('标签名称不能超过 24 个字', 'error');
+    input?.focus();
+    return;
+  }
+  state.quickDraft = name;
+
+  const existing = state.allTags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+  if (existing) {
+    const attached = (item.tags || []).some((tag) => tag.id === existing.id);
+    if (attached) {
+      vToast('已存在同名标签', 'info', `标签「${existing.name}」已经在这张图片上了。`);
+      input?.focus();
+      input?.select();
+      return;
+    }
+    // Typing the name of an existing tag attaches it right away — no duplicate is created.
+    const ok = await mutateImageTags({ addTagIds: [existing.id] }, `已添加标签「${existing.name}」`, { busyTagId: existing.id });
+    if (ok && currentItem()?.id === targetId) {
+      state.quickCreating = false;
+      state.quickDraft = '';
+      renderQuickTags();
+    }
+    return;
+  }
+
+  state.quickSubmitting = true;
+  renderQuickTags();
+  const color = TAG_COLORS[state.allTags.length % TAG_COLORS.length];
+  const ok = await mutateImageTags({ newTagName: name, newTagColor: color }, `已新建并添加标签「${name}」`);
+  // Navigating away resets the quick-tag state already; don't touch the new photo's composer.
+  if (currentItem()?.id !== targetId) return;
+  state.quickSubmitting = false;
+  if (ok) {
+    state.quickCreating = false;
+    state.quickDraft = '';
+  }
+  renderQuickTags();
+  if (!ok) {
+    // Keep the draft in place for a quick retry.
+    const again = els.quickTags.querySelector('[data-quick-tag-input]');
+    if (again) {
+      again.focus();
+      try {
+        again.setSelectionRange(again.value.length, again.value.length);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* OCR / tag actions                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -1003,27 +1195,45 @@ async function reocrCurrent() {
   }
 }
 
-async function mutateImageTags(payload, successMessage) {
+async function mutateImageTags(payload, successMessage, opts = {}) {
   const item = currentItem();
-  if (!item) return;
+  if (!item) return false;
   const targetId = item.id;
+  const busyTag = opts.busyTagId != null ? Number(opts.busyTagId) : null;
+  if (busyTag && state.quickBusy.has(busyTag)) return false;
+  if (busyTag) {
+    state.quickBusy.add(busyTag);
+    renderQuickTags();
+  }
   try {
     const res = await api.imageTags(targetId, payload);
     const cur = currentItem();
-    if (!cur || cur.id !== targetId) return;
-    const updatedTags = Array.isArray(res.tags) ? res.tags : [];
-    cur.tags = updatedTags;
-    if (state.detail && state.detail.id === targetId) state.detail.tags = updatedTags;
-    try {
-      const tagsRes = await api.tags();
-      state.allTags = Array.isArray(tagsRes.tags) ? tagsRes.tags : state.allTags;
-    } catch {
-      /* keep previous tag list */
+    // Only touch the UI when the request finished before the user navigated to another photo.
+    if (cur && cur.id === targetId) {
+      const updatedTags = Array.isArray(res.tags) ? res.tags : [];
+      cur.tags = updatedTags;
+      if (state.detail && state.detail.id === targetId) state.detail.tags = updatedTags;
+      try {
+        const tagsRes = await api.tags();
+        state.allTags = Array.isArray(tagsRes.tags) ? tagsRes.tags : state.allTags;
+      } catch {
+        /* keep previous tag list */
+      }
+      if (currentItem()?.id === targetId) {
+        renderInfoSection();
+        renderQuickTags();
+      }
     }
-    if (currentItem()?.id === targetId) renderInfoSection();
     vToast(successMessage, 'success');
+    return true;
   } catch (err) {
     vToast('更新标签失败', 'error', err?.message || '请稍后重试。');
+    return false;
+  } finally {
+    if (currentItem()?.id === targetId) {
+      if (busyTag) state.quickBusy.delete(busyTag);
+      renderQuickTags();
+    }
   }
 }
 
@@ -1201,6 +1411,36 @@ function bindUi() {
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.matches('[data-new-tag-input]')) {
       event.preventDefault();
       createAndAddTag();
+    }
+  });
+
+  els.quickTags.addEventListener('click', (event) => {
+    const tagBtn = event.target.closest('[data-quick-tag]');
+    if (tagBtn) {
+      toggleQuickTag(Number(tagBtn.dataset.quickTag));
+      return;
+    }
+    const actionBtn = event.target.closest('[data-quick-action]');
+    if (!actionBtn) return;
+    const action = actionBtn.dataset.quickAction;
+    if (action === 'toggle-create') toggleQuickCreate();
+    else if (action === 'create') submitQuickTag();
+  });
+  els.quickTags.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.matches('[data-quick-tag-input]')) {
+      state.quickDraft = event.target.value;
+    }
+  });
+  els.quickTags.addEventListener('keydown', (event) => {
+    if (!(event.target instanceof HTMLInputElement) || !event.target.matches('[data-quick-tag-input]')) return;
+    if (event.key === 'Enter') {
+      if (event.isComposing || event.keyCode === 229) return; // IME candidate confirmation
+      event.preventDefault();
+      submitQuickTag();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!state.quickSubmitting) cancelQuickCreate();
     }
   });
 

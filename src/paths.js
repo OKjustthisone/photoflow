@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DATA_DIR = path.join(ROOT_DIR, 'data');
+// Photo Flow data lives next to the app by default; PHOTOFLOW_DATA_DIR can point it at another disk/folder.
+export const DATA_DIR = process.env.PHOTOFLOW_DATA_DIR
+  ? path.resolve(process.env.PHOTOFLOW_DATA_DIR)
+  : path.join(ROOT_DIR, 'data');
 export const THUMB_DIR = path.join(DATA_DIR, 'thumbs');
 export const CONVERT_DIR = path.join(DATA_DIR, 'converted');
 export const TESS_CACHE_DIR = path.join(DATA_DIR, 'tess-cache');
