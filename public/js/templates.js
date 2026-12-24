@@ -298,9 +298,7 @@ function viewerHref(id, viewerContext) {
   return `/viewer?${params.toString()}`;
 }
 
-function cardHtml(img, ctx) {
-  const selected = ctx.selected.has(img.id);
-  const tokens = ctx.tokens ?? [];
+export function cardMetaHtml(img) {
   const tags = Array.isArray(img.tags) ? img.tags : [];
   const shownTags = tags.slice(0, 2);
   const restTags = tags.length - shownTags.length;
@@ -309,29 +307,34 @@ function cardHtml(img, ctx) {
     .join('');
   const moreChips = restTags > 0 ? `<span class="tag-chip more" title="${escapeHtml(tags.slice(2).map((t) => t.name).join('、'))}">+${restTags}</span>` : '';
   const dims = img.width && img.height ? `<span class="card-dims">${img.width}×${img.height}</span>` : '';
-  const meta = (tagChips + moreChips + dims) || '<span class="card-dims">—</span>';
+  return (tagChips + moreChips + dims) || '<span class="card-dims">—</span>';
+}
+
+function cardHtml(img, ctx) {
+  const selected = ctx.selected.has(img.id);
+  const tokens = ctx.tokens ?? [];
   const snippet = img.snippet
     ? `<p class="card-snippet" title="识别出的图内文字">${highlightText(img.snippet, tokens)}</p>`
-    : '';
-  const ocrBadge = img.has_ocr_text
-    ? `<span class="card-ocr-badge" data-ocr-badge="${img.id}" title="已识别图片中的文字，可被搜索">${icon('scan-text')}<span>文字</span></span>`
     : '';
   const href = viewerHref(img.id, ctx.viewerContext);
 
   return `
   <article class="card${selected ? ' selected' : ''}" data-id="${img.id}">
-    <a class="card-link" href="${escapeHtml(href)}" target="_blank" rel="noopener" title="在新窗口打开「${escapeHtml(img.filename)}」" draggable="false">
-      <div class="card-media">
-        <img src="${escapeHtml(img.urls.thumb)}" alt="${escapeHtml(img.filename)}" loading="${ctx.eagerCount > 0 ? 'eager' : 'lazy'}" decoding="async" draggable="false">
-        ${ocrBadge}
-        <span class="card-open-hint">${icon('external')}新窗口打开</span>
+    <div class="card-media">
+      <img src="${escapeHtml(img.urls.thumb)}" alt="${escapeHtml(img.filename)}" loading="${ctx.eagerCount > 0 ? 'eager' : 'lazy'}" decoding="async" draggable="false">
+      <div class="card-tag-corner">
+        <button class="card-tag-btn" type="button" data-card-tag="${img.id}" aria-haspopup="dialog" aria-expanded="false" aria-label="编辑「${escapeHtml(img.filename)}」的标签" title="标签">
+          ${icon('tag')}<span>标签</span>
+        </button>
       </div>
-      <div class="card-info">
+    </div>
+    <div class="card-info">
+      <a class="card-link" href="${escapeHtml(href)}" target="_blank" rel="noopener" draggable="false">
         <div class="card-title">${highlightText(img.filename, tokens)}</div>
-        <div class="card-meta">${meta}</div>
+        <div class="card-meta">${cardMetaHtml(img)}</div>
         ${snippet}
-      </div>
-    </a>
+      </a>
+    </div>
     <button class="card-check" type="button" role="checkbox" aria-checked="${selected}" aria-label="${selected ? '取消选择' : '选择'} ${escapeHtml(img.filename)}" data-check="${img.id}">${icon('check')}</button>
   </article>`;
 }

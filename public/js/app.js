@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { icon, escapeHtml, showToast, debounce, isMacPlatform } from './ui.js';
+import { icon, escapeHtml, showToast, debounce, isMacPlatform, TAG_COLORS } from './ui.js';
 import {
   welcomeHtml,
   loadingHtml,
@@ -9,6 +9,7 @@ import {
   breadcrumbHtml,
   viewMeta,
   filterBarHtml,
+  cardMetaHtml,
   galleryHtml,
   timelineHtml,
 } from './templates.js';
@@ -59,6 +60,7 @@ const els = {
   timelineList: $('timelineList'),
   selectionBar: $('selectionBar'),
   selCount: $('selCount'),
+  cardTagPopover: $('cardTagPopover'),
   modalRoot: $('modalRoot'),
   toastRoot: $('toastRoot'),
 };
@@ -289,10 +291,17 @@ function markLoadedMedia() {
 
 function renderGallery() {
   els.gallery.classList.toggle('is-loading', Boolean(state.loading));
+  const activeEl = document.activeElement;
+  const focusedTagId = activeEl instanceof HTMLElement
+    && activeEl.matches('[data-card-tag]')
+    && els.gallery.contains(activeEl)
+    ? activeEl.dataset.cardTag
+    : null;
   if (!state.images.length) {
     els.gallery.innerHTML = '';
     els.gallery.hidden = true;
     renderEmptyState();
+    syncCardTagAfterRender();
     return;
   }
   els.gallery.hidden = false;
@@ -304,6 +313,10 @@ function renderGallery() {
     viewerContext: viewerContext(),
   });
   markLoadedMedia();
+  syncCardTagAfterRender();
+  if (focusedTagId != null) {
+    els.gallery.querySelector(`[data-card-tag="${CSS.escape(focusedTagId)}"]`)?.focus({ preventScroll: true });
+  }
 }
 
 function renderEmptyState() {
@@ -420,32 +433,27 @@ function renderOcr() {
   const remaining = pending + processing;
   const active = Boolean(ocr.active) || processing > 0 || ocr.state === 'queued';
 
-  if (!active && done === 0 && failed === 0) {
+  // 识别完成（或已中止）后收起进度提示，不在主页长期显示“文字识别完成”。
+  if (!active && remaining === 0) {
     els.ocrPill.hidden = true;
+    els.ocrPill.classList.remove('active', 'done', 'failed');
     return;
   }
 
   els.ocrPill.hidden = false;
   els.ocrPill.classList.toggle('active', active);
-  els.ocrPill.classList.toggle('done', !active && remaining === 0 && failed === 0);
-  els.ocrPill.classList.toggle('failed', !active && remaining === 0 && failed > 0);
+  els.ocrPill.classList.remove('done', 'failed');
 
-  let label;
-  if (active) {
-    label = `文字识别中 ${done}/${total}`;
-  } else if (remaining === 0) {
-    if (failed > 0) label = done > 0 ? `文字识别完成 · ${failed} 张失败` : `文字识别失败 ${failed} 张`;
-    else label = '文字识别完成';
-  } else {
-    label = `文字识别 ${done}/${total}`;
-  }
+  const label = active
+    ? `文字识别中 ${done}/${total}`
+    : `文字识别 ${done}/${total}`;
   els.ocrLabel.textContent = label;
 
   const processed = Math.min(total, done + failed);
   const pct = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
   els.ocrProgressBar.style.width = `${pct}%`;
 
-  const iconName = active ? 'loader' : remaining === 0 && failed > 0 ? 'warning' : 'scan-text';
+  const iconName = active ? 'loader' : 'scan-text';
   els.ocrIcon.innerHTML = icon(iconName);
 
   const parts = [];
@@ -550,19 +558,296 @@ function syncSelectionUi() {
   els.selectAllBtn.title = allSelected ? '取消选择当前列表中的全部图片' : '选择当前列表中的全部图片';
 }
 
-function updateCardOcrBadge(id, hasText) {
-  const card = els.gallery.querySelector(`.card[data-id="${id}"]`);
-  if (!card) return;
-  const media = card.querySelector('.card-media');
-  if (!media) return;
-  const existing = media.querySelector('.card-ocr-badge');
-  if (hasText && !existing) {
-    media.insertAdjacentHTML(
-      'beforeend',
-      `<span class="card-ocr-badge" data-ocr-badge="${id}" title="已识别图片中的文字，可被搜索">${icon('scan-text')}<span>文字</span></span>`
-    );
-  } else if (!hasText && existing) {
-    existing.remove();
+/* ------------------------------------------------------------------ */
+/* Gallery card tag popover                                            */
+/* ------------------------------------------------------------------ */
+
+const cardTag = {
+  id: null,
+  busy: new Set(),
+  submitting: false,
+  draft: '',
+  sig: '',
+};
+
+function cardTagImage() {
+  if (cardTag.id == null) return null;
+  return state.images.find((img) => img.id === cardTag.id) || null;
+}
+
+function cardTagRenderKey(img) {
+  const tags = Array.isArray(state.tags) ? state.tags : [];
+  const applied = (Array.isArray(img.tags) ? img.tags : []).map((tag) => tag.id);
+  const busy = [...cardTag.busy].filter((key) => key.startsWith(`${cardTag.id}:`)).sort();
+  return JSON.stringify([
+    cardTag.id,
+    tags.map((tag) => `${tag.id}:${tag.name}:${tag.color || ''}`),
+    applied,
+    busy,
+    cardTag.submitting,
+  ]);
+}
+
+function syncCardTagButtons() {
+  for (const btn of els.gallery.querySelectorAll('[data-card-tag]')) {
+    const active = cardTag.id != null && Number(btn.dataset.cardTag) === cardTag.id;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-expanded', String(active));
+  }
+}
+
+function updateCardTagPopoverPosition() {
+  const pop = els.cardTagPopover;
+  if (!pop || pop.hidden || cardTag.id == null) return;
+  const btn = els.gallery.querySelector(`[data-card-tag="${cardTag.id}"]`);
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const margin = 10;
+  const gap = 8;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const pw = pop.offsetWidth;
+  const ph = pop.offsetHeight;
+  let left = rect.right - pw;
+  left = Math.max(margin, Math.min(left, vw - pw - margin));
+  let top = rect.bottom + gap;
+  if (top + ph > vh - margin) {
+    const above = rect.top - gap - ph;
+    top = above >= margin ? above : Math.max(margin, Math.min(top, vh - ph - margin));
+  }
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+function renderCardTagPopover({ focusInput = false } = {}) {
+  const pop = els.cardTagPopover;
+  if (!pop || cardTag.id == null) return;
+  const img = cardTagImage();
+  if (!img) {
+    closeCardTagPopover();
+    return;
+  }
+
+  const active = document.activeElement;
+  const inputHadFocus = active instanceof HTMLInputElement
+    && active.matches('[data-card-tag-input]')
+    && pop.contains(active);
+  const selStart = inputHadFocus ? active.selectionStart : null;
+  const selEnd = inputHadFocus ? active.selectionEnd : null;
+  let focusChipId = null;
+  let focusClose = false;
+  if (active instanceof HTMLElement && pop.contains(active)) {
+    if (active.matches('[data-card-tag-close]')) focusClose = true;
+    else if (active.dataset.cardTagId) focusChipId = Number(active.dataset.cardTagId);
+  }
+
+  const tags = Array.isArray(state.tags) ? state.tags : [];
+  const applied = new Set((Array.isArray(img.tags) ? img.tags : []).map((tag) => tag.id));
+  const chips = tags.map((tag) => {
+    const on = applied.has(tag.id);
+    const busy = cardTag.busy.has(`${cardTag.id}:${tag.id}`);
+    const label = `${on ? '移除' : '添加'}标签「${tag.name}」`;
+    return `<button class="tag-pop-chip${on ? ' on' : ''}${busy ? ' busy' : ''}" type="button" data-card-tag-id="${tag.id}" aria-pressed="${on}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"${busy ? ' aria-disabled="true"' : ''} style="--tc:${escapeHtml(tag.color || TAG_COLORS[0])}"><span class="opt-check">${icon(on ? 'check' : 'plus')}</span><span class="opt-name">${escapeHtml(tag.name)}</span></button>`;
+  }).join('');
+  const listHtml = tags.length
+    ? chips
+    : `<div class="tag-pop-empty">${icon('tag-plus')}<span>还没有标签，在下方新建一个并添加。</span></div>`;
+  const busyCreate = cardTag.submitting;
+
+  pop.innerHTML = `
+    <div class="tag-pop-head">
+      <div class="tag-pop-title">${icon('tag')}<span>图片标签</span></div>
+      <button class="tag-pop-close" type="button" data-card-tag-close aria-label="关闭标签面板" title="关闭 (Esc)">${icon('x')}</button>
+    </div>
+    <div class="tag-pop-file" title="${escapeHtml(img.filename)}">${escapeHtml(img.filename)}</div>
+    <div class="tag-pop-list" role="group" aria-label="全部标签，点击即可添加或移除">${listHtml}</div>
+    <form class="tag-pop-new" data-card-tag-form>
+      <input class="text-input tag-pop-input" type="text" data-card-tag-input maxlength="24" placeholder="新建标签并添加…" value="${escapeHtml(cardTag.draft)}" autocomplete="off" spellcheck="false" aria-label="新标签名称">
+      <button class="btn btn-primary tag-pop-create${busyCreate ? ' busy' : ''}" type="submit" data-card-tag-create aria-label="新建并添加标签"${busyCreate ? ' aria-busy="true"' : ''}>${busyCreate ? '<span class="mini-spinner"></span>添加中' : `${icon('plus')}添加`}</button>
+    </form>`;
+  cardTag.sig = cardTagRenderKey(img);
+
+  if (inputHadFocus || focusInput) {
+    const input = pop.querySelector('[data-card-tag-input]');
+    if (input) {
+      input.focus({ preventScroll: true });
+      const len = input.value.length;
+      try {
+        input.setSelectionRange(
+          selStart != null ? Math.min(selStart, len) : len,
+          selEnd != null ? Math.min(selEnd, len) : len
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+  } else if (focusClose) {
+    pop.querySelector('[data-card-tag-close]')?.focus({ preventScroll: true });
+  } else if (focusChipId != null) {
+    pop.querySelector(`[data-card-tag-id="${focusChipId}"]`)?.focus({ preventScroll: true });
+  }
+  updateCardTagPopoverPosition();
+}
+
+function openCardTagPopover(id) {
+  const img = state.images.find((item) => item.id === id);
+  if (!img) return;
+  cardTag.id = id;
+  cardTag.draft = '';
+  cardTag.submitting = false;
+  cardTag.sig = '';
+  els.cardTagPopover.hidden = false;
+  syncCardTagButtons();
+  renderCardTagPopover();
+  updateCardTagPopoverPosition();
+}
+
+function closeCardTagPopover({ restoreFocus = false } = {}) {
+  const prevId = cardTag.id;
+  cardTag.id = null;
+  cardTag.draft = '';
+  cardTag.submitting = false;
+  cardTag.sig = '';
+  if (els.cardTagPopover) {
+    els.cardTagPopover.hidden = true;
+    els.cardTagPopover.innerHTML = '';
+  }
+  syncCardTagButtons();
+  if (restoreFocus && prevId != null) {
+    els.gallery.querySelector(`[data-card-tag="${prevId}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function toggleCardTag(id) {
+  if (cardTag.id === id) closeCardTagPopover({ restoreFocus: true });
+  else openCardTagPopover(id);
+}
+
+function syncCardTagAfterRender() {
+  syncCardTagButtons();
+  if (cardTag.id == null) return;
+  const img = cardTagImage();
+  const card = els.gallery.querySelector(`.card[data-id="${cardTag.id}"]`);
+  if (!img || !card) {
+    closeCardTagPopover();
+    return;
+  }
+  if (els.cardTagPopover.hidden) els.cardTagPopover.hidden = false;
+  if (cardTagRenderKey(img) !== cardTag.sig) renderCardTagPopover();
+  else updateCardTagPopoverPosition();
+}
+
+function updateCardTagMeta(img) {
+  const card = els.gallery.querySelector(`.card[data-id="${img.id}"]`);
+  const meta = card?.querySelector('.card-meta');
+  if (meta) meta.innerHTML = cardMetaHtml(img);
+}
+
+async function mutateCardTag(payload, successMessage, { busyTagId = null } = {}) {
+  const img = cardTagImage();
+  if (!img) return false;
+  const targetId = img.id;
+  const busyKey = busyTagId != null ? `${targetId}:${busyTagId}` : null;
+  if (busyKey && cardTag.busy.has(busyKey)) return false;
+  if (busyKey) {
+    cardTag.busy.add(busyKey);
+    if (cardTag.id === targetId) syncCardTagAfterRender();
+  }
+  try {
+    const res = await api.imageTags(targetId, payload);
+    const updatedTags = Array.isArray(res?.tags) ? res.tags : [];
+    const target = state.images.find((item) => item.id === targetId);
+    if (target) {
+      target.tags = updatedTags;
+      updateCardTagMeta(target);
+    }
+    try {
+      await refreshMeta();
+    } catch {
+      /* refreshMeta reports its own failures */
+    }
+    showToast(els.toastRoot, successMessage, 'success');
+    return true;
+  } catch (err) {
+    showToast(els.toastRoot, '更新标签失败', 'error', err?.message || '请稍后重试。');
+    return false;
+  } finally {
+    if (busyKey) cardTag.busy.delete(busyKey);
+    if (cardTag.id === targetId) syncCardTagAfterRender();
+  }
+}
+
+function toggleCardTagById(tagId) {
+  const img = cardTagImage();
+  const tag = state.tags.find((item) => item.id === tagId);
+  if (!img || !tag) return;
+  if (cardTag.busy.has(`${img.id}:${tag.id}`)) return;
+  const attached = (Array.isArray(img.tags) ? img.tags : []).some((item) => item.id === tag.id);
+  if (attached) {
+    mutateCardTag({ removeTagIds: [tag.id] }, `已移除标签「${tag.name}」`, { busyTagId: tag.id });
+  } else {
+    mutateCardTag({ addTagIds: [tag.id] }, `已添加标签「${tag.name}」`, { busyTagId: tag.id });
+  }
+}
+
+async function submitCardTagCreate() {
+  if (cardTag.submitting) return;
+  const img = cardTagImage();
+  if (!img) return;
+  const targetId = img.id;
+  const input = els.cardTagPopover.querySelector('[data-card-tag-input]');
+  const name = (input ? input.value : cardTag.draft).replace(/\s+/g, ' ').trim();
+  if (!name) {
+    showToast(els.toastRoot, '请输入标签名称', 'info');
+    input?.focus();
+    return;
+  }
+  if (name.length > 24) {
+    showToast(els.toastRoot, '标签名称不能超过 24 个字', 'error');
+    input?.focus();
+    return;
+  }
+  cardTag.draft = name;
+
+  const existing = state.tags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+  if (existing) {
+    const attached = (Array.isArray(img.tags) ? img.tags : []).some((tag) => tag.id === existing.id);
+    if (attached) {
+      showToast(els.toastRoot, '已存在同名标签', 'info', `标签「${existing.name}」已经在这张图片上了。`);
+      input?.focus();
+      input?.select();
+      return;
+    }
+    const ok = await mutateCardTag({ addTagIds: [existing.id] }, `已添加标签「${existing.name}」`, { busyTagId: existing.id });
+    if (ok && cardTag.id === targetId) {
+      cardTag.draft = '';
+      const again = els.cardTagPopover.querySelector('[data-card-tag-input]');
+      if (again) {
+        again.value = '';
+        again.focus({ preventScroll: true });
+      }
+      syncCardTagAfterRender();
+    }
+    return;
+  }
+
+  cardTag.submitting = true;
+  syncCardTagAfterRender();
+  const color = TAG_COLORS[state.tags.length % TAG_COLORS.length];
+  const ok = await mutateCardTag({ newTagName: name, newTagColor: color }, `已新建并添加标签「${name}」`);
+  if (cardTag.id !== targetId) return;
+  cardTag.submitting = false;
+  if (ok) cardTag.draft = '';
+  syncCardTagAfterRender();
+  const again = els.cardTagPopover.querySelector('[data-card-tag-input]');
+  if (again) {
+    again.focus({ preventScroll: true });
+    try {
+      const len = again.value.length;
+      again.setSelectionRange(len, len);
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -680,6 +965,7 @@ async function refreshMeta({ reload = false } = {}) {
     if (filterChanged || reload) {
       await loadImages({ silent: true, scrollTop: filterChanged });
     }
+    syncCardTagAfterRender();
   } catch (err) {
     console.warn('[photoflow] refreshMeta failed:', err);
     updateFooterStatus();
@@ -800,7 +1086,6 @@ function handleEvent(msg) {
       if (img) {
         img.ocr_status = msg.ocr_status;
         img.has_ocr_text = Boolean(msg.has_text);
-        updateCardOcrBadge(id, img.has_ocr_text);
       }
       if (state.filter.q) scheduleSearchRefresh();
       break;
@@ -1479,8 +1764,30 @@ function bindEvents() {
     handleBatch(btn.dataset.batch);
   });
 
-  // Gallery: selection, media loading state
+  // Gallery: selection, card tag popover, media loading state
   els.gallery.addEventListener('click', (event) => {
+    const tagBtn = event.target.closest('[data-card-tag]');
+    if (tagBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleCardTag(Number(tagBtn.dataset.cardTag));
+      return;
+    }
+    const tagCorner = event.target.closest('.card-tag-corner');
+    if (tagCorner) {
+      event.preventDefault();
+      const card = tagCorner.closest('.card');
+      const id = Number(card?.dataset.id);
+      const index = state.images.findIndex((img) => img.id === id);
+      if (index < 0) return;
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        if (event.shiftKey) selectRangeTo(index);
+        else toggleSelection(id, index);
+        return;
+      }
+      card.querySelector('a.card-link')?.click();
+      return;
+    }
     const check = event.target.closest('.card-check');
     if (check) {
       event.preventDefault();
@@ -1514,8 +1821,43 @@ function bindEvents() {
     if (img instanceof HTMLImageElement && img.closest('.card-media')) showMediaError(img);
   }, true);
 
-  window.addEventListener('scroll', onWindowScroll, { passive: true });
-  window.addEventListener('resize', onWindowScroll, { passive: true });
+  // Gallery card tag popover
+  els.cardTagPopover.addEventListener('click', (event) => {
+    if (event.target.closest('[data-card-tag-close]')) {
+      closeCardTagPopover({ restoreFocus: true });
+      return;
+    }
+    const chip = event.target.closest('[data-card-tag-id]');
+    if (chip) {
+      event.preventDefault();
+      toggleCardTagById(Number(chip.dataset.cardTagId));
+    }
+  });
+  els.cardTagPopover.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.matches('[data-card-tag-input]')) {
+      cardTag.draft = event.target.value;
+    }
+  });
+  els.cardTagPopover.addEventListener('submit', (event) => {
+    if (!event.target.matches('[data-card-tag-form]')) return;
+    event.preventDefault();
+    submitCardTagCreate();
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (cardTag.id == null) return;
+    const target = event.target;
+    if (target instanceof Element && (target.closest('#cardTagPopover') || target.closest('[data-card-tag]'))) return;
+    closeCardTagPopover();
+  });
+
+  window.addEventListener('scroll', () => {
+    onWindowScroll();
+    if (cardTag.id != null) updateCardTagPopoverPosition();
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    onWindowScroll();
+    if (cardTag.id != null) updateCardTagPopoverPosition();
+  }, { passive: true });
   window.addEventListener('popstate', () => {
     if (els.modalRoot.querySelector('.modal-overlay')) return;
     parseUrlIntoState();
@@ -1524,6 +1866,11 @@ function bindEvents() {
 
   // Global shortcuts
   document.addEventListener('keydown', (event) => {
+    if (!event.isComposing && event.key === 'Escape' && cardTag.id != null && !els.modalRoot.querySelector('.modal-overlay')) {
+      event.preventDefault();
+      closeCardTagPopover({ restoreFocus: true });
+      return;
+    }
     const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && event.key.toLowerCase() === 'k') {
       event.preventDefault();

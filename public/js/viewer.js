@@ -18,7 +18,6 @@ const els = {
   counter: $('vCounter'),
   ocrToggle: $('vOcrToggle'),
   infoToggle: $('vInfoToggle'),
-  download: $('vDownload'),
   viewport: $('vViewport'),
   image: $('vImage'),
   boot: $('vBoot'),
@@ -62,7 +61,7 @@ const state = {
   detailSeq: 0,
   allTags: [],
   panelOpen: window.innerWidth >= 1080,
-  panelTab: 'ocr',
+  panelTab: 'info',
   imageReady: false,
   imageToken: 0,
   ocrPollTimer: null,
@@ -220,8 +219,6 @@ function showFatal(title, text, actions = []) {
   els.title.textContent = 'Photo Flow';
   els.title.title = '';
   els.counter.textContent = '';
-  els.download.classList.add('disabled');
-  els.download.removeAttribute('href');
   els.errorIcon.innerHTML = icon('image');
   els.errorTitle.textContent = title;
   els.errorText.textContent = text || '';
@@ -334,9 +331,6 @@ function updateHeaderForCurrent() {
   els.title.title = item.filename;
   els.counter.textContent = `${state.index + 1} / ${state.items.length}`;
   document.title = `${item.filename} · Photo Flow`;
-  els.download.href = item.urls.download;
-  els.download.classList.remove('disabled');
-  els.download.title = `下载原图：${item.filename}`;
 }
 
 function updateNav() {
@@ -725,9 +719,10 @@ function updatePanelUi() {
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-selected', String(active));
   }
-  const showOcr = state.panelTab === 'ocr';
+  const showOcr = open && state.panelTab === 'ocr';
+  const showInfo = open && state.panelTab === 'info';
   els.ocrSection.hidden = !showOcr;
-  els.infoSection.hidden = showOcr;
+  els.infoSection.hidden = !showInfo;
 }
 
 function openPanel(tab) {

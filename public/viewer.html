@@ -30,9 +30,6 @@
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-info"></use></svg>
           <span>信息</span>
         </button>
-        <a id="vDownload" class="v-icon-btn" href="#" title="下载原图" aria-label="下载原图" download>
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>
-        </a>
       </div>
     </header>
 
@@ -101,10 +98,10 @@
       <aside id="vPanel" class="v-panel" aria-label="照片信息与文字识别" hidden>
         <div class="v-panel-head">
           <div class="v-tabs" role="tablist" aria-label="面板内容">
-            <button class="v-tab active" type="button" role="tab" data-tab="ocr" aria-selected="true">
+            <button class="v-tab" type="button" role="tab" data-tab="ocr" aria-selected="false">
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-scan-text"></use></svg>文字识别
             </button>
-            <button class="v-tab" type="button" role="tab" data-tab="info" aria-selected="false">
+            <button class="v-tab active" type="button" role="tab" data-tab="info" aria-selected="true">
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-info"></use></svg>图片信息
             </button>
           </div>
@@ -113,8 +110,8 @@
           </button>
         </div>
         <div class="v-panel-body">
-          <section id="vOcrSection" class="v-section" aria-label="文字识别结果"></section>
-          <section id="vInfoSection" class="v-section" aria-label="图片信息" hidden></section>
+          <section id="vOcrSection" class="v-section" aria-label="文字识别结果" hidden></section>
+          <section id="vInfoSection" class="v-section" aria-label="图片信息"></section>
         </div>
         <section id="vQuickTags" class="v-quick-tags" aria-label="快速标签" hidden></section>
       </aside>
