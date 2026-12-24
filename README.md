@@ -16,6 +16,32 @@ npm run start:no-open    # 只启动服务，不自动打开浏览器
 
 启动后访问 <http://127.0.0.1:3210>。服务只监听本机 `127.0.0.1`；如果 3210 被占用，会自动顺延尝试后面的端口（3211–3239），并以终端打印的地址为准。也可以用 `node server.js --no-open --port 4000` 或环境变量 `PORT=4000` 指定起始端口。
 
+### 开机登录后静默启动（Windows）
+
+如果不想每次手动开一个命令行窗口，可以把 Photo Flow 注册到当前用户的 Windows 登录启动项：
+
+```powershell
+node scripts/autostart.mjs install
+```
+
+安装后会：
+
+- 在 Windows 启动文件夹 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` 放入 `PhotoFlow.vbs`（如果系统或企业策略限制注册表 `Run` 键，启动文件夹方式仍然可用）；
+- 该脚本通过 `WScript.Shell.Run(..., 0, False)` 以无窗口方式运行 `scripts/autostart.mjs start`；
+- 登录 Windows 后在后台启动 `server.js --no-open`，**不弹出命令行窗口，也不自动打开浏览器**；之后自行访问 <http://127.0.0.1:3210> 即可；
+- 如果已有 Photo Flow 在运行则直接跳过，不会重复启动；
+- 服务输出写入 `data/logs/server.log`，启动器日志写入 `data/logs/launcher.log`。
+
+其他命令：
+
+```powershell
+node scripts/autostart.mjs status     # 查看是否已加入启动项以及服务是否在运行
+node scripts/autostart.mjs start      # 立即以静默方式启动一次（不弹窗）
+node scripts/autostart.mjs uninstall  # 移除开机启动项（不会停止正在运行的服务）
+```
+
+也可以使用等价的 `npm.cmd run autostart:install` / `autostart:status` / `autostart:uninstall` / `start:silent`。该启动方式在**用户登录 Windows 后**生效，需要当前用户会话；如果移动了项目目录或更换了 Node.js 安装位置，请重新执行一次 `install`。静默启动方式同样支持 `PORT` 与 `PHOTOFLOW_DATA_DIR` 环境变量。
+
 ## 功能
 
 ### 文件夹与自动索引
@@ -70,6 +96,7 @@ npm run start:no-open    # 只启动服务，不自动打开浏览器
 ```
 photoflow/
 ├─ server.js            Express 服务入口（静态资源 + JSON API + SSE）
+├─ scripts/             启动辅助脚本（Windows 开机静默启动注册 / 启动器）
 ├─ src/                 后端模块（扫描与监听、SQLite 存储、OCR 队列、缓存、批量操作等）
 ├─ public/              前端页面与静态资源（原生 ES Modules，无需构建）
 ├─ tessdata/            OCR 语言包（chi_sim / eng）
@@ -78,6 +105,7 @@ photoflow/
    ├─ thumbs/           缩略图缓存（WebP）
    ├─ converted/        TIFF / HEIC 等格式的预览转换缓存
    ├─ tess-cache/       OCR 运行时缓存
+   ├─ logs/             静默启动时的服务日志与启动器日志
    └─ trash/            非 Windows 系统的应用回收站
 ```
 

@@ -8,6 +8,10 @@
   "scripts": {
     "start": "node server.js --open",
     "start:no-open": "node server.js",
+    "start:silent": "node scripts/autostart.mjs start",
+    "autostart:install": "node scripts/autostart.mjs install",
+    "autostart:uninstall": "node scripts/autostart.mjs uninstall",
+    "autostart:status": "node scripts/autostart.mjs status",
     "dev": "node --watch server.js"
   },
   "engines": {
