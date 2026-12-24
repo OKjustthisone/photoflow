@@ -118,6 +118,25 @@ export function assignTags({ ids, addTagIds = [], removeTagIds = [], newTagName 
 }
 
 /* ------------------------------------------------------------------ */
+/* Hide / unhide                                                        */
+/* ------------------------------------------------------------------ */
+
+export function setImagesHidden(ids, hidden = true) {
+  const cleanIds = normalizeIds(ids);
+  if (cleanIds.length === 0) throw httpError(400, '请先选择图片');
+  const images = store.getImagesByIds(cleanIds);
+  if (images.length === 0) throw httpError(404, '所选图片不存在');
+
+  let updated = 0;
+  store.transaction(() => {
+    for (const img of images) updated += store.setImageHidden(img.id, hidden);
+  });
+
+  broadcast('library', { reason: hidden ? 'hide' : 'unhide' });
+  return { updated, hidden: Boolean(hidden) };
+}
+
+/* ------------------------------------------------------------------ */
 /* Copy / Move                                                         */
 /* ------------------------------------------------------------------ */
 

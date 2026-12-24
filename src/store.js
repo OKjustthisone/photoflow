@@ -41,6 +41,7 @@ db.exec(`
     ocr_text TEXT NOT NULL DEFAULT '',
     ocr_error TEXT,
     ocr_at TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   );
 
@@ -63,6 +64,15 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_image_tags_tag ON image_tags(tag_id);
 `);
+
+// Migration for existing databases created before the hidden flag was added.
+{
+  const imageColumns = db.prepare('PRAGMA table_info(images)').all();
+  if (!imageColumns.some((column) => column.name === 'hidden')) {
+    db.exec('ALTER TABLE images ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_images_hidden ON images(hidden)');
+}
 
 export function transaction(fn) {
   db.exec('BEGIN IMMEDIATE');
@@ -216,6 +226,11 @@ export function deleteImageRecords(ids) {
   db.prepare(`DELETE FROM images WHERE id IN (${placeholders(unique.length)})`).run(...unique);
 }
 
+export function setImageHidden(id, hidden) {
+  const info = db.prepare('UPDATE images SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id);
+  return Number(info.changes);
+}
+
 export function updateImageOcrStatus(id, status) {
   db.prepare('UPDATE images SET ocr_status = ?, ocr_error = NULL WHERE id = ?').run(status, id);
 }
@@ -254,15 +269,16 @@ export function getOcrCounts() {
 }
 
 export function getDirCounts() {
-  return db.prepare('SELECT folder_id, rel_dir, COUNT(*) AS count FROM images GROUP BY folder_id, rel_dir').all();
+  return db.prepare('SELECT folder_id, rel_dir, COUNT(*) AS count FROM images WHERE hidden = 0 GROUP BY folder_id, rel_dir').all();
 }
 
 export function getStats() {
-  const totalImages = db.prepare('SELECT COUNT(*) AS c FROM images').get().c;
+  const totalImages = db.prepare('SELECT COUNT(*) AS c FROM images WHERE hidden = 0').get().c;
+  const hiddenImages = db.prepare('SELECT COUNT(*) AS c FROM images WHERE hidden = 1').get().c;
   const totalFolders = db.prepare('SELECT COUNT(*) AS c FROM folders').get().c;
   const totalTags = db.prepare('SELECT COUNT(*) AS c FROM tags').get().c;
   const scanningFolders = db.prepare('SELECT COUNT(*) AS c FROM folders WHERE scanning = 1').get().c;
-  return { totalImages, totalFolders, totalTags, scanningFolders, ocr: getOcrCounts() };
+  return { totalImages, hiddenImages, totalFolders, totalTags, scanningFolders, ocr: getOcrCounts() };
 }
 
 /* ------------------------------------------------------------------ */
@@ -273,7 +289,7 @@ export function listTags() {
   return db
     .prepare(
       `SELECT t.id, t.name, t.color, t.created_at,
-        (SELECT COUNT(*) FROM image_tags it WHERE it.tag_id = t.id) AS count
+        (SELECT COUNT(*) FROM image_tags it JOIN images i ON i.id = it.image_id AND i.hidden = 0 WHERE it.tag_id = t.id) AS count
        FROM tags t
        ORDER BY t.name COLLATE NOCASE ASC`
     )
@@ -284,7 +300,8 @@ export function getUntaggedCount() {
   return db
     .prepare(
       `SELECT COUNT(*) AS c FROM images i
-       WHERE NOT EXISTS (SELECT 1 FROM image_tags it WHERE it.image_id = i.id)`
+       WHERE i.hidden = 0
+         AND NOT EXISTS (SELECT 1 FROM image_tags it WHERE it.image_id = i.id)`
     )
     .get().c;
 }
@@ -351,7 +368,7 @@ export function normalizeDir(dir) {
  * Query images with optional folder, sub-directory, tag and full-text filters.
  * Text search matches OCR text, filename and tag names (all tokens must match).
  */
-export function queryImages({ folderId = null, dir = '', tagId = null, untagged = false, q = '', sort = 'newest' } = {}) {
+export function queryImages({ folderId = null, dir = '', tagId = null, untagged = false, hidden = false, q = '', sort = 'newest' } = {}) {
   const where = [];
   const params = [];
   const cleanDir = normalizeDir(dir);
@@ -360,6 +377,9 @@ export function queryImages({ folderId = null, dir = '', tagId = null, untagged 
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 8);
+
+  // Hidden photos are opt-in: the normal library view never includes them.
+  where.push(hidden ? 'i.hidden = 1' : 'i.hidden = 0');
 
   if (folderId != null) {
     where.push('i.folder_id = ?');

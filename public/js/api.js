@@ -54,6 +54,7 @@ export const api = {
   batchTags: (payload) => request('/api/images/batch/tags', { method: 'POST', body: payload }),
   batchCopy: (payload) => request('/api/images/batch/copy', { method: 'POST', body: payload }),
   batchMove: (payload) => request('/api/images/batch/move', { method: 'POST', body: payload }),
+  batchHide: (payload) => request('/api/images/batch/hide', { method: 'POST', body: payload }),
   batchDelete: (payload) => request('/api/images/batch/delete', { method: 'POST', body: payload }),
   imageTags: (id, payload) => request(`/api/images/${id}/tags`, { method: 'POST', body: payload }),
   reocr: (id) => request(`/api/images/${id}/reocr`, { method: 'POST', body: {} }),

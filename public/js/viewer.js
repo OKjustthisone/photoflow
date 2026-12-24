@@ -49,7 +49,7 @@ const SORTS = new Set(['newest', 'oldest', 'name', 'name_desc', 'added']);
 const MAX_ZOOM = 16;
 const FILM_RADIUS = 20;
 
-const ctx = { folder_id: null, dir: '', tag_id: null, q: '', sort: '' };
+const ctx = { folder_id: null, dir: '', tag_id: null, hidden: false, q: '', sort: '' };
 
 const state = {
   items: [],
@@ -87,31 +87,44 @@ function parseContext() {
   const rawId = Number(params.get('id'));
   state.initialId = Number.isInteger(rawId) && rawId > 0 ? rawId : 0;
 
-  const folderId = Number(params.get('folder_id'));
-  ctx.folder_id = Number.isInteger(folderId) && folderId > 0 ? folderId : null;
+  ctx.hidden = params.get('hidden') === '1';
+  ctx.folder_id = null;
+  ctx.dir = '';
+  ctx.tag_id = null;
+  if (ctx.hidden) {
+    // The hidden-photos view is a standalone scope; folder / tag filters do not apply.
+    ctx.q = String(params.get('q') || '').trim().slice(0, 200);
+  } else {
+    const folderId = Number(params.get('folder_id'));
+    ctx.folder_id = Number.isInteger(folderId) && folderId > 0 ? folderId : null;
 
-  ctx.dir = String(params.get('dir') || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  if (!ctx.folder_id) ctx.dir = '';
+    ctx.dir = String(params.get('dir') || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!ctx.folder_id) ctx.dir = '';
 
-  const rawTag = params.get('tag_id');
-  if (rawTag === 'untagged') ctx.tag_id = 'untagged';
-  else {
-    const tagId = Number(rawTag);
-    ctx.tag_id = Number.isInteger(tagId) && tagId > 0 ? tagId : null;
+    const rawTag = params.get('tag_id');
+    if (rawTag === 'untagged') ctx.tag_id = 'untagged';
+    else {
+      const tagId = Number(rawTag);
+      ctx.tag_id = Number.isInteger(tagId) && tagId > 0 ? tagId : null;
+    }
+
+    ctx.q = String(params.get('q') || '').trim().slice(0, 200);
   }
-
-  ctx.q = String(params.get('q') || '').trim().slice(0, 200);
   const sort = params.get('sort');
   ctx.sort = SORTS.has(sort) ? sort : '';
 }
 
 function galleryUrl() {
   const params = new URLSearchParams();
-  if (ctx.folder_id) {
-    params.set('folder', String(ctx.folder_id));
-    if (ctx.dir) params.set('dir', ctx.dir);
+  if (ctx.hidden) {
+    params.set('hidden', '1');
+  } else {
+    if (ctx.folder_id) {
+      params.set('folder', String(ctx.folder_id));
+      if (ctx.dir) params.set('dir', ctx.dir);
+    }
+    if (ctx.tag_id != null) params.set('tag', String(ctx.tag_id));
   }
-  if (ctx.tag_id != null) params.set('tag', String(ctx.tag_id));
   if (ctx.q) params.set('q', ctx.q);
   if (ctx.sort && ctx.sort !== 'newest') params.set('sort', ctx.sort);
   const qs = params.toString();
@@ -183,6 +196,7 @@ function detailToList(detail) {
     taken_source: detail.taken_source,
     ocr_status: detail.ocr_status,
     has_ocr_text: detail.ocr_status === 'done' && text.trim().length > 0,
+    hidden: Boolean(detail.hidden),
     snippet: null,
     tags: detail.tags || [],
     urls: detail.urls,
@@ -265,9 +279,12 @@ async function boot() {
   }
 
   const params = {};
-  if (ctx.folder_id) params.folder_id = ctx.folder_id;
-  if (ctx.dir) params.dir = ctx.dir;
-  if (ctx.tag_id != null) params.tag_id = ctx.tag_id;
+  if (ctx.hidden) params.hidden = 1;
+  else {
+    if (ctx.folder_id) params.folder_id = ctx.folder_id;
+    if (ctx.dir) params.dir = ctx.dir;
+    if (ctx.tag_id != null) params.tag_id = ctx.tag_id;
+  }
   if (ctx.q) params.q = ctx.q;
   if (ctx.sort) params.sort = ctx.sort;
 

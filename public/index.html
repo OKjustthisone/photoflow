@@ -79,6 +79,11 @@
             <span class="nav-label">全部图片</span>
             <span class="nav-count" id="navAllCount">0</span>
           </button>
+          <button id="navHidden" class="nav-row" type="button" data-nav="hidden">
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-eye-off"></use></svg></span>
+            <span class="nav-label">已隐藏</span>
+            <span class="nav-count" id="navHiddenCount">0</span>
+          </button>
         </nav>
 
         <section class="side-section">
@@ -161,6 +166,9 @@
       </button>
       <button class="sel-btn" type="button" data-batch="move">
         <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-move"></use></svg><span>移动</span>
+      </button>
+      <button class="sel-btn" type="button" data-batch="hide">
+        <svg class="icon" id="selHideIcon" aria-hidden="true"><use href="/assets/icons.svg#i-eye-off"></use></svg><span id="selHideLabel">隐藏</span>
       </button>
       <button class="sel-btn danger" type="button" data-batch="delete">
         <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg><span>删除</span>

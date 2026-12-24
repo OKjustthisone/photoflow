@@ -33,6 +33,7 @@ import {
   copyImages,
   moveImages,
   deleteImages,
+  setImagesHidden,
 } from './src/operations.js';
 import {
   normalizePathInput,
@@ -114,6 +115,7 @@ function serializeListItem(row, tagsByImage, tokens) {
     taken_source: row.taken_source,
     ocr_status: row.ocr_status,
     has_ocr_text: hasOcrText,
+    hidden: Boolean(row.hidden),
     snippet,
     tags,
     urls,
@@ -142,6 +144,7 @@ function serializeDetail(row) {
     ocr_text: row.ocr_text,
     ocr_error: row.ocr_error,
     ocr_at: row.ocr_at,
+    hidden: Boolean(row.hidden),
     created_at: row.created_at,
     tags,
     urls: imageUrls(row),
@@ -218,9 +221,10 @@ function parseImageQuery(query) {
   const dir = String(query.dir ?? '');
   const untagged = query.tag_id === 'untagged' || query.untagged === '1';
   const tagId = untagged ? null : parseId(query.tag_id);
+  const hidden = query.hidden === '1' || query.hidden === 'true';
   const q = String(query.q ?? '').trim().slice(0, 200);
   const sort = store.normalizeSort(String(query.sort ?? 'newest'));
-  return { folderId, dir, tagId, untagged, q, sort };
+  return { folderId, dir, tagId, untagged, hidden, q, sort };
 }
 
 function placeholderThumbSvg() {
@@ -325,8 +329,8 @@ app.delete('/api/tags/:id', (req, res) => {
 /* ------------------------------------------------------------------ */
 
 app.get('/api/images', (req, res) => {
-  const { folderId, dir, tagId, untagged, q, sort } = parseImageQuery(req.query);
-  const { rows, tokens } = store.queryImages({ folderId, dir, tagId, untagged, q, sort });
+  const { folderId, dir, tagId, untagged, hidden, q, sort } = parseImageQuery(req.query);
+  const { rows, tokens } = store.queryImages({ folderId, dir, tagId, untagged, hidden, q, sort });
   const tagsByImage = tagMap();
   const images = rows.map((row) => serializeListItem(row, tagsByImage, tokens));
   res.json({
@@ -339,6 +343,7 @@ app.get('/api/images', (req, res) => {
       dir,
       tag_id: tagId,
       untagged,
+      hidden,
       q,
       sort,
     },
@@ -444,6 +449,13 @@ app.post('/api/images/batch/copy', async (req, res) => {
 
 app.post('/api/images/batch/move', async (req, res) => {
   const result = await moveImages(req.body?.ids, req.body?.destination);
+  res.json({ ok: true, ...result });
+});
+
+app.post('/api/images/batch/hide', (req, res) => {
+  const raw = req.body?.hidden;
+  const hidden = !(raw === false || raw === 0 || raw === '0');
+  const result = setImagesHidden(req.body?.ids, hidden);
   res.json({ ok: true, ...result });
 });
 

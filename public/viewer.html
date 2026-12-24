@@ -22,13 +22,13 @@
         <div id="vCounter" class="v-counter"></div>
       </div>
       <div class="v-top-right">
-        <button id="vOcrToggle" class="v-toggle" type="button" title="显示或隐藏文字识别结果 (T)" aria-pressed="false">
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-scan-text"></use></svg>
-          <span>文字</span>
-        </button>
         <button id="vInfoToggle" class="v-toggle" type="button" title="显示或隐藏图片信息 (I)" aria-pressed="false">
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-info"></use></svg>
           <span>信息</span>
+        </button>
+        <button id="vOcrToggle" class="v-toggle" type="button" title="显示或隐藏文字识别结果 (T)" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-scan-text"></use></svg>
+          <span>文字</span>
         </button>
       </div>
     </header>
@@ -98,11 +98,11 @@
       <aside id="vPanel" class="v-panel" aria-label="照片信息与文字识别" hidden>
         <div class="v-panel-head">
           <div class="v-tabs" role="tablist" aria-label="面板内容">
-            <button class="v-tab" type="button" role="tab" data-tab="ocr" aria-selected="false">
-              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-scan-text"></use></svg>文字识别
-            </button>
             <button class="v-tab active" type="button" role="tab" data-tab="info" aria-selected="true">
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-info"></use></svg>图片信息
+            </button>
+            <button class="v-tab" type="button" role="tab" data-tab="ocr" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-scan-text"></use></svg>文字识别
             </button>
           </div>
           <button id="vPanelClose" class="v-icon-btn v-panel-close" type="button" title="收起面板" aria-label="收起面板">
@@ -110,8 +110,8 @@
           </button>
         </div>
         <div class="v-panel-body">
-          <section id="vOcrSection" class="v-section" aria-label="文字识别结果" hidden></section>
           <section id="vInfoSection" class="v-section" aria-label="图片信息"></section>
+          <section id="vOcrSection" class="v-section" aria-label="文字识别结果" hidden></section>
         </div>
         <section id="vQuickTags" class="v-quick-tags" aria-label="快速标签" hidden></section>
       </aside>

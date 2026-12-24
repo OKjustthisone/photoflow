@@ -184,7 +184,9 @@ export function sidebarTagsHtml(tags, untaggedCount, filter) {
 export function breadcrumbHtml(filter, folder, tag) {
   const sep = `<span class="crumb-sep">${icon('chevron-right')}</span>`;
   const parts = [];
-  if (filter.folderId != null && folder) {
+  if (filter.hidden) {
+    parts.push(`<button type="button" data-crumb="all">全部图片</button>`, sep, '<span class="crumb-current">已隐藏</span>');
+  } else if (filter.folderId != null && folder) {
     parts.push(`<button type="button" data-crumb="all">全部图片</button>`);
     const dirParts = filter.dir ? String(filter.dir).split('/').filter(Boolean) : [];
     if (dirParts.length === 0) {
@@ -216,7 +218,10 @@ export function viewMeta({ filter, folder, tag, loaded, loading, total, ocr }) {
   let title = '全部图片';
   let subtitleParts = [];
 
-  if (filter.folderId != null && folder) {
+  if (filter.hidden) {
+    title = '已隐藏的图片';
+    subtitleParts.push('从图库中隐藏的照片，不会出现在「全部图片」和搜索中');
+  } else if (filter.folderId != null && folder) {
     const dirParts = filter.dir ? String(filter.dir).split('/').filter(Boolean) : [];
     title = dirParts.length ? dirParts[dirParts.length - 1] : folder.name;
     const full = dirParts.length ? `${folder.path}\\${dirParts.join('\\')}` : folder.path;
@@ -246,14 +251,18 @@ export function viewMeta({ filter, folder, tag, loaded, loading, total, ocr }) {
 
 export function filterBarHtml({ filter, folder, tag, total, loaded, ocr }) {
   const chips = [];
-  if (filter.folderId != null && folder) {
-    const dirLabel = filter.dir ? ` / ${String(filter.dir).split('/').join(' / ')}` : '';
-    chips.push({ key: 'folder', iconName: 'folder', label: `${folder.name}${dirLabel}` });
-  }
-  if (filter.untagged) {
-    chips.push({ key: 'tag', iconName: 'tag', label: '未标记' });
-  } else if (filter.tagId != null && tag) {
-    chips.push({ key: 'tag', iconName: 'tag', label: `标签：${tag.name}` });
+  if (filter.hidden) {
+    chips.push({ key: 'hidden', iconName: 'eye-off', label: '已隐藏' });
+  } else {
+    if (filter.folderId != null && folder) {
+      const dirLabel = filter.dir ? ` / ${String(filter.dir).split('/').join(' / ')}` : '';
+      chips.push({ key: 'folder', iconName: 'folder', label: `${folder.name}${dirLabel}` });
+    }
+    if (filter.untagged) {
+      chips.push({ key: 'tag', iconName: 'tag', label: '未标记' });
+    } else if (filter.tagId != null && tag) {
+      chips.push({ key: 'tag', iconName: 'tag', label: `标签：${tag.name}` });
+    }
   }
   if (filter.q) {
     chips.push({ key: 'q', iconName: 'search', label: `搜索：${filter.q}` });

@@ -44,6 +44,8 @@ const els = {
   libraryCount: $('libraryCount'),
   navAll: $('navAll'),
   navAllCount: $('navAllCount'),
+  navHidden: $('navHidden'),
+  navHiddenCount: $('navHiddenCount'),
   folderTree: $('folderTree'),
   tagList: $('tagList'),
   footerDot: $('footerDot'),
@@ -60,6 +62,8 @@ const els = {
   timelineList: $('timelineList'),
   selectionBar: $('selectionBar'),
   selCount: $('selCount'),
+  selHideLabel: $('selHideLabel'),
+  selHideIcon: $('selHideIcon'),
   cardTagPopover: $('cardTagPopover'),
   modalRoot: $('modalRoot'),
   toastRoot: $('toastRoot'),
@@ -77,7 +81,7 @@ const state = {
   total: 0,
   timeline: [],
   tokens: [],
-  filter: { folderId: null, dir: '', tagId: null, untagged: false, q: '', sort: 'newest' },
+  filter: { folderId: null, dir: '', tagId: null, untagged: false, hidden: false, q: '', sort: 'newest' },
   selected: new Set(),
   lastSelectedIndex: -1,
   scanning: new Map(),
@@ -86,6 +90,7 @@ const state = {
   loading: false,
   loaded: false,
   rescanning: false,
+  hiding: false,
   scrollSpyLockUntil: 0,
 };
 
@@ -117,7 +122,7 @@ function currentTag() {
 }
 
 function hasScopeFilter() {
-  return state.filter.folderId != null || state.filter.tagId != null || state.filter.untagged;
+  return state.filter.folderId != null || state.filter.tagId != null || state.filter.untagged || state.filter.hidden;
 }
 
 function getLastDest() {
@@ -156,7 +161,13 @@ function parseUrlIntoState() {
     filter.tagId = Number.isInteger(tagId) && tagId > 0 ? tagId : null;
     filter.untagged = false;
   }
-  if (filter.tagId != null || filter.untagged) {
+  filter.hidden = params.get('hidden') === '1';
+  if (filter.hidden) {
+    filter.folderId = null;
+    filter.dir = '';
+    filter.tagId = null;
+    filter.untagged = false;
+  } else if (filter.tagId != null || filter.untagged) {
     filter.folderId = null;
     filter.dir = '';
   }
@@ -169,12 +180,16 @@ function parseUrlIntoState() {
 function syncUrl() {
   const f = state.filter;
   const params = new URLSearchParams();
-  if (f.folderId != null) {
-    params.set('folder', String(f.folderId));
-    if (f.dir) params.set('dir', f.dir);
+  if (f.hidden) {
+    params.set('hidden', '1');
+  } else {
+    if (f.folderId != null) {
+      params.set('folder', String(f.folderId));
+      if (f.dir) params.set('dir', f.dir);
+    }
+    if (f.untagged) params.set('tag', 'untagged');
+    else if (f.tagId != null) params.set('tag', String(f.tagId));
   }
-  if (f.untagged) params.set('tag', 'untagged');
-  else if (f.tagId != null) params.set('tag', String(f.tagId));
   if (f.q) params.set('q', f.q);
   if (f.sort && f.sort !== 'newest') params.set('sort', f.sort);
   const qs = params.toString();
@@ -189,12 +204,16 @@ function syncUrl() {
 function apiParams() {
   const f = state.filter;
   const params = { sort: f.sort };
-  if (f.folderId != null) {
-    params.folder_id = f.folderId;
-    if (f.dir) params.dir = f.dir;
+  if (f.hidden) {
+    params.hidden = 1;
+  } else {
+    if (f.folderId != null) {
+      params.folder_id = f.folderId;
+      if (f.dir) params.dir = f.dir;
+    }
+    if (f.untagged) params.tag_id = 'untagged';
+    else if (f.tagId != null) params.tag_id = f.tagId;
   }
-  if (f.untagged) params.tag_id = 'untagged';
-  else if (f.tagId != null) params.tag_id = f.tagId;
   if (f.q) params.q = f.q;
   return params;
 }
@@ -202,12 +221,16 @@ function apiParams() {
 function viewerContext() {
   const f = state.filter;
   const ctx = {};
-  if (f.folderId != null) {
-    ctx.folder_id = f.folderId;
-    if (f.dir) ctx.dir = f.dir;
+  if (f.hidden) {
+    ctx.hidden = 1;
+  } else {
+    if (f.folderId != null) {
+      ctx.folder_id = f.folderId;
+      if (f.dir) ctx.dir = f.dir;
+    }
+    if (f.untagged) ctx.tag_id = 'untagged';
+    else if (f.tagId != null) ctx.tag_id = f.tagId;
   }
-  if (f.untagged) ctx.tag_id = 'untagged';
-  else if (f.tagId != null) ctx.tag_id = f.tagId;
   if (f.q) ctx.q = f.q;
   if (f.sort) ctx.sort = f.sort;
   return ctx;
@@ -222,12 +245,31 @@ function renderSidebar() {
   const allCount = state.stats
     ? state.stats.totalImages
     : state.folders.reduce((sum, folder) => sum + (folder.count || 0), 0);
+  const hiddenCount = state.stats && Number.isFinite(state.stats.hiddenImages)
+    ? state.stats.hiddenImages
+    : 0;
 
   els.libraryCount.textContent = state.folders.length ? `${state.folders.length} 个文件夹` : '';
   els.navAllCount.textContent = String(allCount ?? 0);
   els.navAll.classList.toggle('active', !hasScopeFilter());
+  els.navHiddenCount.textContent = String(hiddenCount);
+  els.navHidden.classList.toggle('active', Boolean(f.hidden));
   els.folderTree.innerHTML = folderTreeHtml(state.folders, f, state.scanning, state.collapsed);
   els.tagList.innerHTML = sidebarTagsHtml(state.tags, state.untaggedCount, f);
+}
+
+function syncHideActionUi() {
+  const hiddenView = Boolean(state.filter.hidden);
+  if (els.selHideLabel) els.selHideLabel.textContent = hiddenView ? '取消隐藏' : '隐藏';
+  const use = els.selHideIcon?.querySelector('use');
+  if (use) use.setAttribute('href', `/assets/icons.svg#${hiddenView ? 'i-eye' : 'i-eye-off'}`);
+  const btn = els.selectionBar?.querySelector('[data-batch="hide"]');
+  if (btn) {
+    btn.disabled = Boolean(state.hiding);
+    const label = hiddenView ? '取消隐藏所选图片' : '隐藏所选图片';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
 }
 
 function renderHeader() {
@@ -247,6 +289,7 @@ function renderHeader() {
   els.viewTitle.textContent = meta.title;
   els.viewSubtitle.textContent = meta.subtitle;
   if (els.sortSelect.value !== f.sort) els.sortSelect.value = f.sort;
+  syncHideActionUi();
 
   const allSelected = state.images.length > 0 && state.selected.size === state.images.length;
   els.selectAllLabel.textContent = allSelected ? '取消全选' : '全选';
@@ -337,7 +380,8 @@ function renderEmptyState() {
   } else if (f.q) {
     const ocrRemaining = state.ocr ? (state.ocr.pending || 0) + (state.ocr.processing || 0) : 0;
     let message = `没有图片的文字、文件名或标签同时包含「${escapeHtml(f.q)}」。`;
-    if (f.folderId != null && folder) message += `当前只在文件夹「${escapeHtml(folder.name)}」中搜索，可以清除文件夹筛选后再试。`;
+    if (f.hidden) message += '当前只在「已隐藏」的图片中搜索，可以返回全部图片后再试。';
+    else if (f.folderId != null && folder) message += `当前只在文件夹「${escapeHtml(folder.name)}」中搜索，可以清除文件夹筛选后再试。`;
     if (ocrRemaining > 0) message += '后台仍在识别剩余图片中的文字，识别完成后结果会自动更新。';
     html = emptyHtml({
       iconName: 'search',
@@ -347,6 +391,13 @@ function renderEmptyState() {
         { action: 'clear-search', label: '清除搜索', icon: 'x', primary: true },
         { action: 'clear-filters', label: '清除全部筛选', icon: 'refresh' },
       ],
+    });
+  } else if (f.hidden) {
+    html = emptyHtml({
+      iconName: 'eye-off',
+      title: '没有隐藏的图片',
+      message: '在「全部图片」中选中照片后点击下方工具栏的「隐藏」，照片会从图库主列表收起并显示在这里，原始文件不会被改动。',
+      actions: [{ action: 'clear-filters', label: '查看全部图片', icon: 'image', primary: true }],
     });
   } else if (f.untagged) {
     html = emptyHtml({
@@ -494,7 +545,10 @@ function updateFooterStatus() {
   if (!state.folders.length) {
     els.footerStatusText.textContent = '还没有添加文件夹';
   } else if (state.stats) {
-    els.footerStatusText.textContent = `已索引 ${state.stats.totalImages} 张图片`;
+    const hidden = state.stats.hiddenImages || 0;
+    els.footerStatusText.textContent = hidden > 0
+      ? `已索引 ${state.stats.totalImages} 张图片 · 已隐藏 ${hidden} 张`
+      : `已索引 ${state.stats.totalImages} 张图片`;
   } else {
     els.footerStatusText.textContent = '准备就绪';
   }
@@ -541,6 +595,7 @@ function updateTopProgress() {
 function syncSelectionUi() {
   els.selectionBar.hidden = state.selected.size === 0;
   els.selCount.textContent = String(state.selected.size);
+  syncHideActionUi();
   const cards = els.gallery.querySelectorAll('.card');
   for (const card of cards) {
     const id = Number(card.dataset.id);
@@ -1163,39 +1218,58 @@ function commitFilters({ clearSelection = true, scrollTop = true } = {}) {
 function setFolderFilter(folderId, dir = '') {
   const f = state.filter;
   const nextDir = normalizeDir(dir);
-  if (f.folderId === folderId && f.dir === nextDir && f.tagId == null && !f.untagged) return;
+  if (f.folderId === folderId && f.dir === nextDir && f.tagId == null && !f.untagged && !f.hidden) return;
   f.folderId = folderId;
   f.dir = nextDir;
   f.tagId = null;
   f.untagged = false;
+  f.hidden = false;
   commitFilters({ clearSelection: true, scrollTop: true });
 }
 
 function selectTagFilter(tagValue) {
   const f = state.filter;
   const isUntagged = tagValue === 'untagged';
-  const already = isUntagged
-    ? f.untagged && f.folderId == null
-    : !f.untagged && f.tagId === tagValue && f.folderId == null;
+  const already = !f.hidden && (
+    isUntagged
+      ? f.untagged && f.folderId == null
+      : !f.untagged && f.tagId === tagValue && f.folderId == null
+  );
   if (already) {
     f.tagId = null;
     f.untagged = false;
   } else {
     f.folderId = null;
     f.dir = '';
+    f.hidden = false;
     f.tagId = isUntagged ? null : tagValue;
     f.untagged = isUntagged;
   }
   commitFilters({ clearSelection: true, scrollTop: true });
 }
 
+function selectHiddenFilter() {
+  const f = state.filter;
+  if (f.hidden) {
+    f.hidden = false;
+  } else {
+    f.hidden = true;
+    f.folderId = null;
+    f.dir = '';
+    f.tagId = null;
+    f.untagged = false;
+  }
+  commitFilters({ clearSelection: true, scrollTop: true });
+}
+
 function clearScopeFilter() {
   const f = state.filter;
-  if (f.folderId == null && f.tagId == null && !f.untagged) return;
+  if (f.folderId == null && f.tagId == null && !f.untagged && !f.hidden) return;
   f.folderId = null;
   f.dir = '';
   f.tagId = null;
   f.untagged = false;
+  f.hidden = false;
   commitFilters({ clearSelection: true, scrollTop: true });
 }
 
@@ -1206,6 +1280,7 @@ function clearFilter(key) {
     f.dir = '';
     f.tagId = null;
     f.untagged = false;
+    f.hidden = false;
     f.q = '';
   } else if (key === 'folder') {
     f.folderId = null;
@@ -1213,6 +1288,8 @@ function clearFilter(key) {
   } else if (key === 'tag') {
     f.tagId = null;
     f.untagged = false;
+  } else if (key === 'hidden') {
+    f.hidden = false;
   } else if (key === 'q') {
     f.q = '';
   } else {
@@ -1563,10 +1640,37 @@ async function openBatchDeleteConfirm() {
   await refreshMeta({ reload: true });
 }
 
+async function hideSelectedImages() {
+  if (state.hiding) return;
+  const ids = [...state.selected];
+  if (!ids.length) return;
+  const hide = !state.filter.hidden;
+  const requested = ids.length;
+  state.hiding = true;
+  syncHideActionUi();
+  try {
+    const res = await api.batchHide({ ids, hidden: hide });
+    const count = Number.isFinite(res?.updated) ? res.updated : requested;
+    clearSelectionState();
+    await refreshMeta({ reload: true });
+    if (hide) {
+      showToast(els.toastRoot, `已隐藏 ${count} 张图片`, 'success', '可在左侧「已隐藏」中查看或取消隐藏。');
+    } else {
+      showToast(els.toastRoot, `已取消隐藏 ${count} 张图片`, 'success', '这些图片已回到「全部图片」。');
+    }
+  } catch (err) {
+    showToast(els.toastRoot, hide ? '隐藏图片失败' : '取消隐藏失败', 'error', err?.message || '请稍后重试。');
+  } finally {
+    state.hiding = false;
+    syncHideActionUi();
+  }
+}
+
 function handleBatch(action) {
   if (action === 'tag') openBatchTagModal();
   else if (action === 'copy') openBatchFolderAction('copy');
   else if (action === 'move') openBatchFolderAction('move');
+  else if (action === 'hide') hideSelectedImages();
   else if (action === 'delete') openBatchDeleteConfirm();
   else if (action === 'clear') clearSelectionState();
 }
@@ -1671,6 +1775,10 @@ function bindEvents() {
   // Sidebar: library nav, folder tree, tags
   els.navAll.addEventListener('click', () => {
     clearScopeFilter();
+    closeMobileSidebar();
+  });
+  els.navHidden.addEventListener('click', () => {
+    selectHiddenFilter();
     closeMobileSidebar();
   });
   els.folderTree.addEventListener('click', (event) => {

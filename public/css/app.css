@@ -452,6 +452,7 @@ img { max-width: 100%; }
   transition: background 0.16s, color 0.16s, box-shadow 0.16s, border-color 0.16s;
 }
 .nav-row:hover { background: rgba(30, 27, 24, 0.045); color: var(--ink); }
+.side-section > .nav-row + .nav-row { margin-top: 2px; }
 .nav-row.active {
   background: #fff;
   color: var(--ink);
@@ -1259,6 +1260,8 @@ img { max-width: 100%; }
 }
 .sel-btn .icon { width: 16px; height: 16px; stroke-width: 1.9; }
 .sel-btn:hover { background: rgba(255, 255, 255, 0.11); color: #fff; }
+.sel-btn:disabled { opacity: 0.5; cursor: default; }
+.sel-btn:disabled:hover { background: transparent; color: rgba(255, 255, 255, 0.86); }
 .sel-btn.danger:hover { background: rgba(232, 93, 63, 0.25); color: #ffc5b7; }
 .sel-btn.icon-only { width: 36px; padding: 0; justify-content: center; }
 
