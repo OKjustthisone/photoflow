@@ -20,6 +20,12 @@ import {
   folderDialog,
 } from './modals.js';
 
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch((err) => {
+    console.warn('[photoflow] service worker registration failed:', err);
+  });
+}
+
 const $ = (id) => document.getElementById(id);
 
 const els = {

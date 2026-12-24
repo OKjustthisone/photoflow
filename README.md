@@ -16,6 +16,8 @@ npm run start:no-open    # 只启动服务，不自动打开浏览器
 
 启动后访问 <http://127.0.0.1:3210>。服务只监听本机 `127.0.0.1`；如果 3210 被占用，会自动顺延尝试后面的端口（3211–3239），并以终端打印的地址为准。也可以用 `node server.js --no-open --port 4000` 或环境变量 `PORT=4000` 指定起始端口。
 
+Photo Flow 自带应用图标、`favicon` 与 Web App Manifest：在 Chrome / Edge 中打开主页后，可通过地址栏右侧的「安装页面为应用」把 Photo Flow 安装为独立桌面应用，窗口与快捷方式都会使用相册图标。
+
 ### 开机登录后静默启动（Windows）
 
 如果不想每次手动开一个命令行窗口，可以把 Photo Flow 注册到当前用户的 Windows 登录启动项：

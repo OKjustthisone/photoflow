@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f4ef">
   <title>Photo Flow · 本地相册</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -16,20 +20,7 @@
       </button>
       <a class="brand" href="/" aria-label="Photo Flow 首页">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64">
-            <defs>
-              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#F3926A"/>
-                <stop offset="0.55" stop-color="#E45E3D"/>
-                <stop offset="1" stop-color="#C94327"/>
-              </linearGradient>
-            </defs>
-            <rect width="64" height="64" rx="19" fill="url(#brandGrad)"/>
-            <path d="M14 25.5c6.4-5.6 12 5.6 18.4 0s10.4-3.2 17.6-1" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="3.6" stroke-linecap="round"/>
-            <rect x="15" y="30" width="34" height="21" rx="6.5" fill="#fff" fill-opacity=".96"/>
-            <circle cx="25" cy="39" r="3.6" fill="#E45E3D"/>
-            <path d="M30 46.5 37.4 39l7.6 6.8" fill="none" stroke="#E45E3D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <img src="/assets/logo.png" alt="" width="36" height="36">
         </span>
         <span class="brand-name">Photo <em>Flow</em></span>
       </a>

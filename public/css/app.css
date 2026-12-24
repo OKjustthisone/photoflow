@@ -118,11 +118,8 @@ img { max-width: 100%; }
   width: 36px;
   height: 36px;
   flex: none;
-  border-radius: 11px;
-  box-shadow: 0 6px 14px -6px rgba(201, 67, 39, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  overflow: hidden;
 }
-.brand-mark svg { display: block; width: 100%; height: 100%; }
+.brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 .brand-name {
   font-size: 18.5px;
